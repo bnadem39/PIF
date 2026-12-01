@@ -12,7 +12,15 @@ import CandleColumn from './CandleColumn';
  * @param {Function} onOpenRegister - Ouvre la modale d'inscription ("+")
  * @param {Function} onOpenForgot - Ouvre la modale mot de passe oublié ("?")
  */
-export default function LoginPanel({ onLoginSuccess, onOpenRegister, onOpenForgot, className = '' }) {
+export default function LoginPanel({
+  onLoginStart,
+  onLoginSuccess,
+  onLoginError,
+  onOpenRegister,
+  onOpenForgot,
+  isTransitioning = false,
+  className = ''
+}) {
   const navigate = useNavigate();
 
   const [identifier, setIdentifier] = useState('');
@@ -25,6 +33,7 @@ export default function LoginPanel({ onLoginSuccess, onOpenRegister, onOpenForgo
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isLoading || isSuccess || isTransitioning) return;
     setErrorMessage('');
 
     // Validation stricte côté client
@@ -42,18 +51,21 @@ export default function LoginPanel({ onLoginSuccess, onOpenRegister, onOpenForgo
     }
 
     setIsLoading(true);
+    if (onLoginStart) onLoginStart();
     try {
       const res = await loginUser(identifier.trim(), password);
       setIsSuccess(true);
-      // Met à jour la session de l'application : sans cela, /lobby renverrait vers l'accueil
-      if (onLoginSuccess) onLoginSuccess(res);
-      // Redirection immédiate vers le Lobby après succès
-      setTimeout(() => {
-        navigate('/lobby');
-      }, 700);
+      if (onLoginSuccess) {
+        onLoginSuccess(res);
+      } else {
+        setTimeout(() => {
+          navigate('/lobby');
+        }, 700);
+      }
     } catch (err) {
       console.error('[PORTAL LOGIN] Erreur:', err);
       setErrorMessage(err.message || 'Identifiants incorrects ou serveur indisponible.');
+      if (onLoginError) onLoginError(err);
     } finally {
       setIsLoading(false);
     }
@@ -65,7 +77,10 @@ export default function LoginPanel({ onLoginSuccess, onOpenRegister, onOpenForgo
       <CandleColumn side="left" className="hidden sm:flex" />
 
       {/* Cadre métallique principal du formulaire */}
-      <div className="relative w-full max-w-[320px] sm:max-w-[380px] md:max-w-[420px] rounded-2xl bg-gradient-to-b from-[#131b2c] via-[#0b101c] to-[#060911] border border-[#2b3752] p-3.5 sm:p-5 shadow-[0_12px_40px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12)]">
+      <div
+        id="portal-login-card"
+        className="relative w-full max-w-[320px] sm:max-w-[380px] md:max-w-[420px] rounded-2xl bg-gradient-to-b from-[#131b2c] via-[#0b101c] to-[#060911] border border-[#2b3752] p-3.5 sm:p-5 shadow-[0_12px_40px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12)]"
+      >
         
         {/* Liseré or supérieur */}
         <div className="absolute top-0 inset-x-8 h-px bg-gradient-to-r from-transparent via-amber-400/60 to-transparent pointer-events-none" />
@@ -145,7 +160,7 @@ export default function LoginPanel({ onLoginSuccess, onOpenRegister, onOpenForgo
             {/* Bouton Principal avec pulse néon */}
             <button
               type="submit"
-              disabled={isLoading || isSuccess}
+              disabled={isLoading || isSuccess || isTransitioning}
               className="portal-btn-pulse flex-1 h-11 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black font-rajdhani tracking-wider text-xs sm:text-sm uppercase flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_20px_rgba(0,230,118,0.35)]"
             >
               {isLoading ? (

@@ -39,12 +39,14 @@ export default function PlayerProfileCard({ player, onProfileUpdated }) {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 z-10">
         <div className="flex items-center gap-4">
           {/* Avatar Évolutif avec Cadre de Niveau */}
-          <PlayerAvatar
-            user={player}
-            size="lg"
-            showFrame={true}
-            showBadge={true}
-          />
+          <div data-shared-id="trader-avatar" className="shrink-0">
+            <PlayerAvatar
+              user={player}
+              size="lg"
+              showFrame={true}
+              showBadge={true}
+            />
+          </div>
 
           <div>
             <div className="flex items-center gap-2">
