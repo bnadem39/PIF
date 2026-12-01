@@ -7,6 +7,7 @@ import NavMenu from './NavMenu';
 import LoginPanel from './LoginPanel';
 import Ticker from './Ticker';
 import Particles from './Particles';
+import useLoginTransitionController from './LoginTransitionController';
 
 /**
  * Hero
@@ -15,6 +16,9 @@ import Particles from './Particles';
  */
 export default function Hero({ onOpenRegister, onOpenForgot, onAuthSuccess }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const transitionCtrl = useLoginTransitionController({
+    onLoginSuccessProp: onAuthSuccess
+  });
 
   const handleMobileNav = (id) => {
     setMobileMenuOpen(false);
@@ -115,7 +119,10 @@ export default function Hero({ onOpenRegister, onOpenForgot, onAuthSuccess }) {
         {/* ─────────────────────────────────────────────────────────────────
             5. NIVEAU INTERMÉDIAIRE : MENUS SYMÉTRIQUES ET BLASON CHEVAUCHANT
             ───────────────────────────────────────────────────────────────── */}
-        <div className="relative z-30 w-full flex items-center justify-center -mt-16 sm:-mt-20 lg:-mt-24 mb-3">
+        <div
+          id="portal-nav-menus"
+          className="relative z-30 w-full flex items-center justify-center -mt-16 sm:-mt-20 lg:-mt-24 mb-3"
+        >
           
           {/* Menu gauche (ACCUEIL, ARÈNE, CLASSEMENT, ACTUALITÉS) */}
           <div className="hidden md:flex flex-1 justify-end pr-4 lg:pr-8">
@@ -124,7 +131,7 @@ export default function Hero({ onOpenRegister, onOpenForgot, onAuthSuccess }) {
 
           {/* Blason métallique central chevauchant le bas de l'arche */}
           <div className="shrink-0 transform hover:scale-105 transition-transform duration-300">
-            <Shield />
+            <Shield isTransitioning={transitionCtrl.isTransitioning} />
           </div>
 
           {/* Menu droit (FORMATIONS, AMIS, COMMUNAUTÉ, AIDE) */}
@@ -138,7 +145,10 @@ export default function Hero({ onOpenRegister, onOpenForgot, onAuthSuccess }) {
             ───────────────────────────────────────────────────────────────── */}
         <div className="relative z-30 w-full flex justify-center">
           <LoginPanel 
-            onLoginSuccess={onAuthSuccess}
+            onLoginStart={transitionCtrl.handleLoginStart}
+            onLoginSuccess={transitionCtrl.handleLoginSuccess}
+            onLoginError={transitionCtrl.handleLoginError}
+            isTransitioning={transitionCtrl.isTransitioning}
             onOpenRegister={onOpenRegister}
             onOpenForgot={onOpenForgot}
           />

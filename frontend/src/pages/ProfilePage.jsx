@@ -81,7 +81,7 @@ export default function ProfilePage({ currentUser, onOpenAuthModal }) {
 
           {/* GRILLE DES STATISTIQUES AVANCÉES DU JOUEUR */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-5 rounded-2xl bg-[#0B1120] border border-[#1E293B] flex flex-col justify-between gap-3 shadow-lg">
+            <div data-transition-stagger className="p-5 rounded-2xl bg-[#0B1120] border border-[#1E293B] flex flex-col justify-between gap-3 shadow-lg">
               <div className="flex items-center justify-between text-slate-400 text-xs">
                 <span>Total Matchs Disputés</span>
                 <Activity size={16} className="text-sky-400" />
@@ -94,7 +94,7 @@ export default function ProfilePage({ currentUser, onOpenAuthModal }) {
               </div>
             </div>
 
-            <div className="p-5 rounded-2xl bg-[#0B1120] border border-[#1E293B] flex flex-col justify-between gap-3 shadow-lg">
+            <div data-transition-stagger className="p-5 rounded-2xl bg-[#0B1120] border border-[#1E293B] flex flex-col justify-between gap-3 shadow-lg">
               <div className="flex items-center justify-between text-slate-400 text-xs">
                 <span>Victoires & Podium</span>
                 <Trophy size={16} className="text-yellow-400" />
@@ -109,7 +109,7 @@ export default function ProfilePage({ currentUser, onOpenAuthModal }) {
               </div>
             </div>
 
-            <div className="p-5 rounded-2xl bg-[#0B1120] border border-[#1E293B] flex flex-col justify-between gap-3 shadow-lg">
+            <div data-transition-stagger className="p-5 rounded-2xl bg-[#0B1120] border border-[#1E293B] flex flex-col justify-between gap-3 shadow-lg">
               <div className="flex items-center justify-between text-slate-400 text-xs">
                 <span>Palier Compétitif</span>
                 <Award size={16} className="text-emerald-400" />

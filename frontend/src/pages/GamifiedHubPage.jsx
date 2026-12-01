@@ -225,7 +225,7 @@ export default function GamifiedHubPage({ currentUser, onOpenAuthModal, onLogout
   });
 
   return (
-    <div className="flex flex-col h-screen w-full relative text-slate-100 font-sans select-none overflow-hidden bg-[#080C14]">
+    <div id="arena-lobby-root" className="flex flex-col h-screen w-full relative text-slate-100 font-sans select-none overflow-hidden bg-[#080C14]">
       {/* ─────────────────────────────────────────────────────────────────────────────
           LAYER 0 : DEDICATED CUSTOM BACKGROUND, BLUR, DARKNESS & NEON AMBIENCE
           Placed at z-0, in front of container background, behind z-10 interactive content
@@ -458,12 +458,14 @@ export default function GamifiedHubPage({ currentUser, onOpenAuthModal, onLogout
                 className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-[#080C14] hover:bg-slate-800 border border-[#1E293B] hover:border-slate-600 transition-all text-left group shadow-sm cursor-pointer"
                 title="Accéder à mon Profil complet"
               >
-                <PlayerAvatar
-                  user={profile}
-                  size="sm"
-                  showFrame={true}
-                  showBadge={true}
-                />
+                <div data-shared-id="trader-avatar" className="shrink-0">
+                  <PlayerAvatar
+                    user={profile}
+                    size="sm"
+                    showFrame={true}
+                    showBadge={true}
+                  />
+                </div>
                 <div className="hidden sm:block text-left">
                   <div className="flex items-center gap-1.5">
                     <span className={`text-xs font-black group-hover:brightness-125 transition-colors ${getPlayerLevelFrame(profile.level).nameClass}`}>
