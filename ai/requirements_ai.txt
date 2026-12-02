@@ -36,6 +36,7 @@ python-dotenv>=1.0.0
 
 # ─── Stress testing & XAI ────────────────────────────────────
 shap>=0.44.0             # Explications SHAP (TreeExplainer / LinearExplainer)
+lime>=0.2.0.1            # Explications LIME (stress testing macro, comparaison avec SHAP)
 
 # ─── Actuariat ──────────────────────────────────────────────
 statsmodels>=0.14.0      # GLM Poisson / Gamma (tarification fréquence × sévérité)
