@@ -14,7 +14,7 @@ Une plateforme où l'on trade avec de l'argent virtuel sur des données de march
 | **Gestion du risque** | Stop-Loss, Take-Profit, Trailing Stop, suivi de la performance, optimiseur de Markowitz | Portefeuille |
 | **IA de marché** | Signal Achat / Vente / Neutre (XGBoost) expliqué par SHAP, actualités et sentiment, séances anormales, agent d'analyse, assistant documenté (RAG) | Salle de marché |
 | **Backtesting** | Rejouer 6 stratégies sur l'historique et comparer leurs résultats (Sharpe, perte maximale…) | Backtesting |
-| **Stress testing** | Simuler une crise sur des banques conventionnelles et islamiques, avec explications SHAP | Stress Testing |
+| **Stress testing** | Simuler une crise sur des banques conventionnelles et islamiques, avec explications SHAP ; onglet **Macro 2027-2032** : prévisions macro, scénarios faible / moyen / sévère, effet de chaque variable, SHAP et LIME | Stress Testing |
 | **Actuariat** | Mesurer le risque d'un actif (volatilité, VaR, Expected Shortfall, drawdown maximal), prévoir sa volatilité (GARCH) et simuler ses trajectoires (Monte-Carlo) | Actuariat |
 | **Formation** | Cours, quiz, scénarios de marché réels, défis, points, badges et classement ; cours recommandé à la fin d'un match | Formation |
 | **Administration** | Statistiques de la plateforme, gestion des comptes, saisie des actualités, suivi de la formation, journal d'audit | Administration (admin) |
@@ -135,6 +135,7 @@ npm run dev
 | Interface pgAdmin (port 5050) | `docker compose --env-file backend/.env --profile tools up -d pgadmin` (remplir `PGADMIN_EMAIL` / `PGADMIN_PASSWORD`) |
 | Agent IA avec un vrai LLM | Lancer LM Studio sur le port 1234. Sans lui, un moteur quantitatif de secours répond. |
 | Pré-entraîner le stress test (~1 min) | `cd ai && python -m stress.models` (sinon fait au premier appel) |
+| Générer les données et modèles du stress macro (onglet « Macro 2027-2032 ») | `cd ai && python -m stress.macro.ingestion && python -m stress.macro.forecasting && python -m stress.macro.satellite && python -m stress.macro.scenarios` (voir « Stress macro » ci-dessous) |
 | Ré-entraîner le signal IA | `cd ai && python data_pipeline.py && python train_model.py` |
 
 ---
@@ -148,11 +149,12 @@ npm run dev
 | Alpha Vantage | Actions américaines (AAPL, MSFT, NVDA, TSLA, IBM), avec une clé API |
 | `ai/rag_docs/` | 13 documents de référence : Bâle III, BCT, BVMT, finance islamique, stress testing |
 | `ai/stress/data/bank_profiles.csv` | 8 profils de banques anonymisés et **illustratifs** |
+| `ai/stress/data/macro_panel.csv` | Panel **réel** World Bank (12 pays MENA, 1995-2024) généré par `python -m stress.macro.ingestion` (accès à l'API World Bank requis) |
 | `backend/src/main/resources/learning/catalog.json` | Contenu de la formation |
 
 Les fichiers de données sont cherchés dans le répertoire courant puis le répertoire parent. Pour un autre emplacement, définir `PIF_DATA_DIR`.
 
-> ⚠️ Les modèles de stress testing et d'actuariat sont entraînés sur des données **synthétiques** dont le processus générateur est documenté (`ai/stress/dataset.py`, `ai/actuarial/portfolio.py`). Pour des résultats réels, remplacer ces données par des chiffres réels ayant les mêmes colonnes.
+> ⚠️ Les modèles de stress testing bancaire et d'actuariat sont entraînés sur des données **synthétiques** dont le processus générateur est documenté (`ai/stress/dataset.py`, `ai/actuarial/portfolio.py`). Pour des résultats réels, remplacer ces données par des chiffres réels ayant les mêmes colonnes. Le stress macro (onglet « Macro 2027-2032 ») utilise, lui, des données World Bank réelles.
 
 ---
 
@@ -194,6 +196,18 @@ Les fichiers de données sont cherchés dans le répertoire courant puis le rép
 - Explications SHAP par banque, écart entre banque conventionnelle et islamique, importance globale.
 - **Scénarios historiques** (migration `V15`) : Révolution tunisienne 2011, Covid-19 2020 et crise financière 2008, marqués « (inspiré) » : les valeurs sont des ordres de grandeur approximatifs, à but pédagogique.
 - **Stress inversé** (`POST /api/v1/stress-test/reverse`) : au lieu de « que se passe-t-il si la crise arrive ? », on cherche **quelle ampleur de crise fait passer chaque banque sous le ratio minimal**. Les chocs du scénario sont multipliés par un facteur (100 % = le scénario, jusqu'à 200 %) et le point de rupture est trouvé par dichotomie. L'écran donne un verdict par banque (*Très solide*, *Résiste*, *Ne résiste pas*, *Déjà en danger*), classées de la plus fragile à la plus solide, et, au clic, les chocs qui la fragilisent le plus, testés un par un.
+
+#### Stress macro 2027-2032 (`/api/v1/stress-test/macro`)
+Second onglet de la page Stress Testing, de bout en bout : **données World Bank → prévisions → modèle satellite → scénarios → SHAP / LIME**. Code dans `ai/stress/macro/`, relais Spring dans `MacroStressController`, écran dans `MacroStressPanel.jsx`.
+
+- **Données** : 12 pays (TN, MA, DZ, EG, JO, LB, TR, SA, AE, KW, QA, OM), 1995-2024. Variables : croissance du PIB, inflation, chômage, variation du taux de change, crédit privé / PIB ; cibles bancaires : ROA et Z-score.
+- **Prévisions 2027-2032** : ARIMA, SARIMA et LSTM, comparés à des références simples (naïf, moyenne sur 5 ans) en validation walk-forward ; le meilleur modèle est gardé par variable, avec intervalle de confiance à 95 %.
+- **Modèle satellite** : macro lissée sur 3 ans + effet pays → ROA (XGBoost, contraintes de signe : PIB ↗, chômage ↘, inflation ↘, dépréciation ↘) → Z-score (Ridge). Test chronologique sur 2015-2021 : RMSE du ROA 0,36 contre 0,64 pour la moyenne par pays.
+- **Scénarios** faible / moyen / sévère : chocs calibrés sur l'historique des 12 pays (médiane, 75e et 90e centile des écarts défavorables à la moyenne des 5 dernières années), appliqués progressivement entre 2027 et 2032, comparés à la situation actuelle et à la baseline.
+- **Effet de chaque variable seule** : une variable choquée à la fois, les autres restant à la baseline.
+- **Explications** : SHAP (exact sur le modèle d'arbres) et LIME en contre-vérification, avec un verdict de concordance (*ROBUSTE* / *À INVESTIGUER*).
+- **Routes** (authentifiées) : `GET /status`, `/baseline`, `/model`, `/scenarios`, `/sensitivity`, `/xai` (paramètres `country`, `level` = `faible` | `moyen` | `severe`) et `POST /run` (chocs personnalisés).
+- **Limites** : séries annuelles courtes (≈30 points), donc intervalles de confiance larges ; seule l'inflation est mieux prévue que les références simples et LSTM est le moins bon ; le R² du ROA reste négatif sur le test ; le crédit privé pèse dans le modèle mais n'est pas choqué ; projections pédagogiques, pas une évaluation de banques réelles.
 
 ### Actuariat (`/api/v1/actuarial`)
 - L'écran commence par un **niveau de risque** (faible, moyen, élevé) et une lecture en phrases simples, avec des montants pour 1 000 TND ; les indicateurs techniques, des bulles d'aide et un lexique viennent ensuite.
@@ -262,6 +276,7 @@ Le schéma est géré par **Flyway** (`backend/src/main/resources/db/migration`,
 |---|---|
 | Backend | `cd backend && ./mvnw test` (base H2 en mémoire, aucun secret requis) |
 | Service IA | `cd ai && python -m pytest stress/tests actuarial/tests tests -q` |
+| Stress macro | `cd ai && python -m pytest stress/macro/tests -q` (nécessite `statsmodels`, `shap`, `lime` ; pas encore dans la CI) |
 | Frontend | `cd frontend && npm run build` |
 | Pipeline IA complet | `cd ai && python test_pipeline.py --quick` |
 
@@ -366,4 +381,4 @@ portée par la détection de volatilité (classe Neutre).
 - `/predict` et `/analyze` ne calculent que 11 des 28 variables à partir des champs envoyés par le client ;
   les autres valent 0 (écart antérieur à ces changements).
 - Stress testing et actuariat reposent sur des données synthétiques et des profils bancaires illustratifs.
-- Le bas de page affiche « WS Live: STOMP Connected » en dur ; WebSockets STOMP, LIME et LSTM ne sont pas implémentés.
+- Le bas de page affiche « WS Live: STOMP Connected » en dur ; les WebSockets STOMP ne sont pas implémentés ; LIME et LSTM ne sont utilisés que dans le stress macro.
