@@ -1,11 +1,13 @@
 package com.pif.stresstest.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pif.ai.config.AiServiceProperties;
 import com.pif.common.exception.AiServiceUnavailableException;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
@@ -46,6 +48,35 @@ public class StressTestAiClient {
         } catch (RestClientException e) {
             throw unavailable(e);
         }
+    }
+
+    /**
+     * Comme {@link #get(String)}, mais une réponse 4xx (ou 501) du service IA, par exemple des fichiers de
+     * prévision absents ou un paramètre invalide, est renvoyée avec son message au lieu d'être prise pour une panne.
+     */
+    public JsonNode getStrict(String path) {
+        try {
+            return restTemplate.getForObject(url(path), JsonNode.class);
+        } catch (HttpStatusCodeException e) {
+            if (e.getStatusCode().is4xxClientError() || e.getStatusCode().value() == 501) {
+                throw new IllegalArgumentException(detail(e.getResponseBodyAsString()));
+            }
+            throw unavailable(e);
+        } catch (RestClientException e) {
+            throw unavailable(e);
+        }
+    }
+
+    private static String detail(String body) {
+        try {
+            JsonNode detail = new ObjectMapper().readTree(body).path("detail");
+            if (detail.isTextual()) {
+                return detail.asText();
+            }
+        } catch (Exception ignored) {
+            // corps non JSON : on le renvoie tel quel
+        }
+        return "Requête refusée par le service IA : " + body;
     }
 
     private String url(String path) {

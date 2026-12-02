@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Landmark, Play, RefreshCw, Save, Trash2, Info, BrainCircuit } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
+import MacroStressPanel from '../components/MacroStressPanel';
 import {
   getStressScenarios,
   getStressBanks,
@@ -371,7 +372,7 @@ function ReversePanel({ scenarios, bankIds, minRatio }) {
 /**
  * AI Stress Testing (cahier §3.5) avec explications SHAP (§3.6).
  */
-export default function StressTestPage({ currentUser }) {
+function BankStressView({ currentUser }) {
   const isAdmin = currentUser?.role === 'ROLE_ADMIN';
   const [scenarios, setScenarios] = useState([]);
   const [banksInfo, setBanksInfo] = useState(null);
@@ -703,5 +704,37 @@ export default function StressTestPage({ currentUser }) {
         </div>
       </div>
     </main>
+  );
+}
+
+const TABS = [
+  { key: 'banks', label: 'Stress bancaire' },
+  { key: 'macro', label: 'Macro 2027-2032' }
+];
+
+/** Page Stress Testing : vue bancaire existante (inchangée) et vue macro-financière 2027-2032. */
+export default function StressTestPage({ currentUser }) {
+  const [tab, setTab] = useState('banks');
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="flex gap-1 px-4 pt-3 border-b border-[#1E293B]">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            onClick={() => setTab(t.key)}
+            className={`px-3 py-1.5 text-xs font-semibold border-b-2 -mb-px ${tab === t.key ? 'border-sky-400 text-slate-100' : 'border-transparent text-slate-400 hover:text-slate-200'}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === 'banks' ? (
+        <BankStressView currentUser={currentUser} />
+      ) : (
+        <main className="flex-1 overflow-y-auto p-4">
+          {currentUser ? <MacroStressPanel /> : <div className="text-xs text-slate-400">Connectez-vous pour consulter le stress macro.</div>}
+        </main>
+      )}
+    </div>
   );
 }
