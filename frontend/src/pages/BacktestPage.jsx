@@ -159,6 +159,87 @@ function ParamInputs({ info, values, onChange }) {
 /**
  * Backtesting & comparaison de stratégies (cahier §3.2).
  */
+// Périodes de crise réelles couvertes par les données (historique BVMT : janvier 2010 → décembre 2022).
+// La crise de 2008 n'est pas disponible. Le signal IA a été entraîné jusqu'en juin 2020 : sur ces périodes il est
+// testé sur des données déjà vues, et le backend l'indique dans les avertissements.
+const CRISIS_PERIODS = [
+  { key: 'covid', label: 'COVID-19 (2020)', start: '2020-02-17', end: '2020-06-30', hint: 'Chute mondiale de février-mars 2020, puis rebond.' },
+  { key: 'revolution', label: 'Année 2011 (révolution)', start: '2011-01-03', end: '2011-12-30', hint: "Révolution tunisienne et instabilité qui a suivi sur la Bourse de Tunis." }
+];
+
+const WHY_STRATEGIES = [
+  ['Achat-conservation (buy & hold)', 'Acheter et garder : la référence que toute stratégie doit battre.'],
+  ['Croisement de moyennes (SMA)', 'Suivre la tendance.'],
+  ['RSI', 'Un titre trop monté ou trop baissé revient à la normale (retour à la moyenne).'],
+  ['MACD', "L'élan se poursuit (momentum)."],
+  ['Bandes de Bollinger', 'Un prix sorti de sa zone habituelle réagit (volatilité).'],
+  ['Signal IA (XGBoost)', 'Apprendre les motifs sur 28 indicateurs (apprentissage automatique).']
+];
+
+// Résultats de ai/compare_models.py (mêmes données, mêmes 5 découpes temporelles) : voir ai/docs/model_comparison.md
+const MODEL_COMPARISON = [
+  { name: 'Régression logistique', dir: '0,531', macro: '0,635' },
+  { name: 'Random Forest', dir: '0,565', macro: '0,633' },
+  { name: 'LightGBM', dir: '0,577', macro: '0,650' },
+  { name: 'XGBoost (modèle utilisé)', dir: '0,575', macro: '0,649', chosen: true }
+];
+
+/** Explication, en mots simples, du choix des stratégies et du modèle du Signal IA (repliée par défaut). */
+function MethodologyPanel() {
+  const h3 = 'text-xs font-semibold text-slate-200 mb-1.5';
+  return (
+    <details className="bg-[#0F172A] border border-[#1E293B] rounded-xl p-3">
+      <summary className="cursor-pointer text-sm font-semibold uppercase tracking-wide text-slate-300">
+        Pourquoi ces stratégies et ce modèle ?
+      </summary>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-3 text-xs text-slate-300">
+        <div>
+          <h3 className={h3}>Six stratégies, six familles d'idées</h3>
+          <ul className="space-y-1">
+            {WHY_STRATEGIES.map(([name, why]) => (
+              <li key={name}><span className="font-medium text-slate-200">{name}</span> : {why}</li>
+            ))}
+          </ul>
+          <p className="mt-2 text-slate-400">
+            Mêmes règles pour toutes : décision à la clôture, exécution à l'ouverture suivante (aucun regard dans le futur),
+            frais et écart de prix inclus, validation sur les 30 % de dates les plus récentes (70/30).
+          </p>
+        </div>
+        <div>
+          <h3 className={h3}>Pourquoi XGBoost pour le Signal IA</h3>
+          <table className="w-full text-left">
+            <thead className="text-slate-400">
+              <tr>
+                <th className="py-1 pr-2 font-medium">Modèle</th>
+                <th className="py-1 pr-2 font-medium" title="Capacité à distinguer Achat et Vente (0,5 = hasard).">AUC directionnelle</th>
+                <th className="py-1 font-medium" title="AUC moyenne sur les trois classes Vente / Neutre / Achat.">AUC macro</th>
+              </tr>
+            </thead>
+            <tbody>
+              {MODEL_COMPARISON.map((m) => (
+                <tr key={m.name} className={m.chosen ? 'text-sky-300 font-semibold' : ''}>
+                  <td className="py-0.5 pr-2">{m.name}</td>
+                  <td className="py-0.5 pr-2">{m.dir}</td>
+                  <td className="py-0.5">{m.macro}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-slate-400">
+            Mêmes données (88 titres) et mêmes 5 découpes temporelles. XGBoost bat la régression logistique et le Random Forest,
+            et fait jeu égal avec LightGBM. Il convient bien à 28 indicateurs de natures différentes, se règle contre le
+            surapprentissage et s'explique avec SHAP.
+          </p>
+        </div>
+      </div>
+      <p className="mt-3 text-xs text-amber-300/90">
+        À lire avec prudence : une AUC de 0,575 est à peine au-dessus du hasard (0,5). Sur BIAT, du 01/07/2020 au 30/12/2022,
+        avec les réglages par défaut, le Signal IA a fait 5,5 % contre 84,9 % pour l'achat-conservation. Les résultats ci-dessus s'affichent tels quels.
+      </p>
+    </details>
+  );
+}
+
 export default function BacktestPage({ currentUser }) {
   const [catalog, setCatalog] = useState([]);
   const [symbols, setSymbols] = useState([]);
@@ -267,6 +348,8 @@ export default function BacktestPage({ currentUser }) {
 
       {error && <div className="text-xs text-rose-400">{error}</div>}
 
+      <MethodologyPanel />
+
       <div className="grid grid-cols-1 xl:grid-cols-[300px_minmax(0,1fr)] gap-3 items-start">
         {/* ── Paramètres ─────────────────────────────────────────── */}
         <div className="space-y-4">
@@ -283,6 +366,26 @@ export default function BacktestPage({ currentUser }) {
               <div className="grid grid-cols-2 gap-2">
                 <label>Début<input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={`${inputCls} mt-0.5`} /></label>
                 <label>Fin<input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`${inputCls} mt-0.5`} /></label>
+              </div>
+              <div>
+                <div className="mb-1 text-slate-400">Périodes de crise</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {CRISIS_PERIODS.map((c) => (
+                    <button
+                      key={c.key}
+                      type="button"
+                      title={c.hint}
+                      onClick={() => { setStartDate(c.start); setEndDate(c.end); }}
+                      className="px-2 py-1 rounded border border-[#334155] bg-[#1E293B] hover:border-[#38BDF8] text-slate-200"
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1 text-slate-400">
+                  Crise de 2008 non disponible (données depuis 2010). Le Signal IA a été entraîné jusqu'en juin 2020 :
+                  sur ces crises, il est testé sur des données déjà vues.
+                </p>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <label>Capital<input type="number" min="1000" step="1000" value={capital} onChange={(e) => setCapital(Number(e.target.value))} className={`${inputCls} mt-0.5`} /></label>
