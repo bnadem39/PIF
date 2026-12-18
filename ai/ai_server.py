@@ -34,15 +34,17 @@ LOGS_DIR = AI_DIR / "logs"
 LOGS_DIR.mkdir(parents=True, exist_ok=True)
 
 import numpy as np
+import pandas as pd
 from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from stress.api import router as stress_router, state as stress_state
 from stress.macro.api import router as stress_macro_router
 from actuarial.api import router as actuarial_router
-from backtest_signals import router as backtest_router
+from backtest_signals import router as backtest_router, CandleIn
+from predict_features import features_from_candles, resolve_features
 from market_insight import router as insight_router
 from sentiment import router as sentiment_router
 from portfolio_lab import router as portfolio_lab_router
@@ -173,12 +175,14 @@ app.add_middleware(
 # ????????????????????????????????????????????????????????????????????????????
 
 class PredictRequest(BaseModel):
+    # extra="allow" : les variables du modèle peuvent aussi arriver à plat dans le JSON (rsi_14, bb_upper, ...)
+    model_config = ConfigDict(extra="allow")
     ticker:         str = Field(..., json_schema_extra={"example": "BNB-USD"})
-    open:           float
-    high:           float
-    low:            float
-    close:          float
-    volume:         float
+    open:           float = 0.0
+    high:           float = 0.0
+    low:            float = 0.0
+    close:          float = 0.0
+    volume:         float = 0.0
     sma_20:         float = 0.0
     sma_50:         float = 0.0
     rsi_14:         float = 50.0
@@ -190,6 +194,10 @@ class PredictRequest(BaseModel):
     price_to_sma20: float = 1.0
     candle_range_pct: float = 0.0
     volume_zscore:  float = 0.0
+    # Historique journalier (>= 30 bougies) : toutes les variables du modèle sont recalculées comme à l'entraînement
+    candles:        Optional[List[CandleIn]] = Field(None, min_length=30, max_length=20000)
+    # Alternative : les variables du modèle déjà calculées (les 28 sont requises)
+    features:       Optional[Dict[str, float]] = None
 
 
 class PredictResponse(BaseModel):
@@ -202,6 +210,9 @@ class PredictResponse(BaseModel):
     probabilities:  Dict[str, float] = Field(default_factory=dict)
     confidence:     str      # LOW / MEDIUM / HIGH
     inference_ms:   float
+    # True si des variables manquaient : le signal est alors forcé à NEUTRE (jamais complété par des zéros)
+    degraded:         bool = False
+    missing_features: List[str] = Field(default_factory=list)
 
 
 class ChatRequest(BaseModel):
@@ -383,18 +394,34 @@ async def predict(req: PredictRequest):
         raise HTTPException(503, "Modele XGBoost non charge. Executez train_model.py d abord.")
 
     t0 = time.perf_counter()
+    feature_cols = state.ml_features
 
-    feature_values = {
-        "open": req.open, "high": req.high, "low": req.low,
-        "close": req.close, "volume": req.volume,
-        "sma_20": req.sma_20, "sma_50": req.sma_50, "rsi_14": req.rsi_14,
-        "macd": req.macd, "macd_signal": req.macd_signal, "macd_hist": req.macd_hist,
-        "volatility_30d": req.volatility_30d, "log_return_1d": req.log_return_1d,
-        "price_to_sma20": req.price_to_sma20, "candle_range_pct": req.candle_range_pct,
-        "volume_zscore": req.volume_zscore,
-    }
-    if req.features:
-        feature_values.update(req.features)
+    # 1) Variables du modèle : recalculées depuis l'historique (comme à l'entraînement), sinon celles fournies.
+    #    Les champs historiques de la requête (sma_20, rsi_14, ...) ne sont retenus que s'ils sont réellement envoyés,
+    #    jamais leurs valeurs par défaut.
+    if req.candles:
+        try:
+            feature_values = features_from_candles(
+                pd.DataFrame([c.model_dump() for c in req.candles]), feature_cols)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        missing = []
+    else:
+        provided = {k: v for k, v in req.model_dump(exclude={"candles", "features"}).items()
+                    if k in req.model_fields_set}
+        provided.update(req.model_extra or {})
+        provided.update(req.features or {})
+        feature_values, missing = resolve_features(provided, feature_cols)
+
+    # 2) Variables manquantes : jamais complétées par des zéros (le signal serait faux sans qu'on le voie).
+    if missing:
+        log.warning(f"[PREDICT] {req.ticker}: {len(missing)}/{len(feature_cols)} variables manquantes -> signal NEUTRE")
+        return PredictResponse(
+            ticker=req.ticker, signal="NEUTRAL", action="HOLD", prediction=0,
+            confidence_pct=0.0, probability_up=0.0, probabilities={}, confidence="LOW",
+            inference_ms=round((time.perf_counter() - t0) * 1000, 2),
+            degraded=True, missing_features=missing,
+        )
 
     # Inférence calibrée via la fonction standardisée
     from train_model import predict as ml_predict_calibrated

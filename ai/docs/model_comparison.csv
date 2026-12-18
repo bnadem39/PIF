@@ -1,0 +1,7 @@
+model,AUC directionnelle,AUC macro (OvR),F1 macro,Accuracy,Précision directionnelle
+Référence (classe majoritaire),0.500 ± 0.000,0.500 ± 0.000,0.268 ± 0.004,0.674 ± 0.015,nan ± nan
+Régression logistique,0.531 ± 0.020,0.635 ± 0.013,0.400 ± 0.011,0.480 ± 0.011,0.543 ± 0.016
+Random Forest,0.565 ± 0.007,0.633 ± 0.011,0.408 ± 0.011,0.496 ± 0.016,0.567 ± 0.023
+LightGBM,0.577 ± 0.013,0.650 ± 0.014,0.418 ± 0.015,0.500 ± 0.015,0.578 ± 0.028
+XGBoost (sans arrêt précoce),0.574 ± 0.012,0.648 ± 0.014,0.417 ± 0.015,0.500 ± 0.014,0.576 ± 0.028
+"XGBoost (config du projet, arrêt précoce)",0.575 ± 0.011,0.649 ± 0.015,0.418 ± 0.016,0.500 ± 0.013,0.577 ± 0.028

@@ -66,8 +66,9 @@ Packages du backend (`com.pif`) : `auth`, `marketdata`, `trading`, `ai`, `backte
 | JDK | 17 |
 | Python | 3.11 |
 | Docker | Pour PostgreSQL (ou un PostgreSQL local) |
+| Maven | 3.9 ou plus |
 
-Maven n'est pas nécessaire : le wrapper `mvnw` est fourni.
+Maven doit être installé : le fichier `maven-wrapper.jar` du wrapper `mvnw` n'est pas versionné, donc `./mvnw` échoue sur un clone neuf. Utiliser `mvn`.
 
 ### 2. Configuration
 
@@ -106,7 +107,7 @@ Le modèle XGBoost entraîné est déjà fourni dans `ai/models/` : aucun entra�
 **Terminal 3 – Backend**
 ```bash
 cd backend
-./mvnw spring-boot:run          # Windows : mvnw.cmd spring-boot:run
+mvn spring-boot:run
 ```
 
 **Terminal 4 – Frontend**
@@ -168,7 +169,7 @@ Les fichiers de données sont cherchés dans le répertoire courant puis le rép
 - Le bandeau de marché (indice équipondéré PIF-BVMT, cryptos, hausses et baisses du jour) est calculé sur les cours réels à la date simulée. Le carnet d'ordres L2 est **illustratif** : il est généré autour du cours réel, faute de données de profondeur.
 
 ### IA de marché (`/api/ai`)
-- **Signal XGBoost** : 20 indicateurs techniques (RSI, MACD, Bollinger, ATR…), prédiction d'une hausse ou d'une baisse nette à 5 jours. Achat ou Vente seulement si la probabilité dépasse 60 %.
+- **Signal XGBoost** : 28 indicateurs techniques (RSI, MACD, Bollinger, ATR…), prédiction d'une hausse ou d'une baisse nette à 5 jours. Achat ou Vente seulement si la probabilité dépasse 60 %.
 - **Performance** (5 plis TimeSeriesSplit) : accuracy 0,50, F1 macro 0,42. La classe Neutre représente ~67 % des cas : juger le modèle sur le F1 macro et par backtest, pas sur l'accuracy.
 - **RAG** : les documents de `ai/rag_docs/` sont indexés (all-MiniLM-L6-v2 + ChromaDB, FAISS en secours) et filtrables par type de banque (`conventional`, `islamic`, `all`).
 - **Signaux à la date simulée** (`GET /api/v1/ai/signals`) : la watchlist affiche le signal, le cours, la variation et le volume de la dernière séance connue à la date. Les signaux de tous les actifs sont précalculés au démarrage du backend (désactivable avec `ai.signals.warm-up=false`).
@@ -185,6 +186,7 @@ Les fichiers de données sont cherchés dans le répertoire courant puis le rép
 - Indicateurs : rendement total et annualisé, volatilité, Sharpe, Sortino, perte maximale, Calmar, bêta, taux de réussite, profit factor, exposition, frais.
 - **Validation hors échantillon** : la période est coupée en 70 % (référence) et 30 % (test, jamais « vu » par la stratégie). Un verdict en clair est affiché : *Fiable* (le test confirme la référence), *À surveiller* (elle gagne au test mais nettement moins) ou *Fragile* (elle perd au test). Les paramètres sont ceux choisis par l'utilisateur : rien n'est ajusté sur le test. Non calculée si un segment fait moins de 30 séances.
 - **Comparaison à un indice de référence** : « Indice BVMT équipondéré », moyenne des rendements journaliers de toutes les actions BVMT disponibles (le TUNINDEX officiel n'est pas dans les données). Pour chaque stratégie : rendement, rendement du marché, écart, bêta et alpha annualisé. La courbe de l'indice est tracée avec les stratégies. Pas d'indice pour les crypto-actifs.
+- **Périodes de crise** : deux boutons dans la page (COVID-19 du 2020-02-17 au 2020-06-30, année 2011 de la révolution) remplissent les dates. La crise de 2008 n'est pas disponible (historique BVMT depuis janvier 2010). Le Signal IA y est testé sur des données déjà vues (entraînement jusqu'en juin 2020).
 
 > ⚠️ Le modèle IA a été entraîné sur les données antérieures au **2020-06-19**. Un backtest du signal IA qui commence avant cette date le teste sur ses propres données d'entraînement ; la page l'indique.
 
@@ -274,7 +276,7 @@ Le schéma est géré par **Flyway** (`backend/src/main/resources/db/migration`,
 
 | Partie | Commande |
 |---|---|
-| Backend | `cd backend && ./mvnw test` (base H2 en mémoire, aucun secret requis) |
+| Backend | `cd backend && mvn test` (base H2 en mémoire, aucun secret requis) |
 | Service IA | `cd ai && python -m pytest stress/tests actuarial/tests tests -q` |
 | Stress macro | `cd ai && python -m pytest stress/macro/tests -q` (nécessite `statsmodels`, `shap`, `lime` ; pas encore dans la CI) |
 | Frontend | `cd frontend && npm run build` |
@@ -357,6 +359,26 @@ Ces changements portent sur l'affichage et la fiabilité de l'interface. Aucun c
   (généré par `ai/build_market_return.py`) ; si une date manque, la moyenne retombe sur 0 avec un avertissement.
 - Vérification sur BIAT (3 170 dates) : écart maximal nul entre la valeur d'entraînement et celle d'inférence.
 
+### Contrat de `/api/ai/predict` et choix du modèle
+- `/api/ai/predict` accepte soit `candles` (au moins 30 bougies journalières : les 28 variables sont recalculées avec
+  `data_pipeline.compute_features`, comme à l'entraînement et au backtesting), soit les 28 valeurs (`features`, ou à plat).
+  S'il manque des variables, la réponse est un signal NEUTRE avec `degraded: true` et `missing_features` ; elles ne sont
+  jamais remplacées par 0. Code : `ai/predict_features.py` ; tests : `cd ai && python -m pytest tests -q`.
+- Comparaison de modèles (`cd ai && python compare_models.py`, option `--quick`) : mêmes données et mêmes 5 découpes
+  temporelles pour la régression logistique, le Random Forest, LightGBM et XGBoost. Résultats dans
+  `ai/docs/model_comparison.md`.
+
+  | Modèle | AUC directionnelle | AUC macro |
+  |---|---|---|
+  | Régression logistique | 0,531 | 0,635 |
+  | Random Forest | 0,565 | 0,633 |
+  | LightGBM | 0,577 | 0,650 |
+  | XGBoost (utilisé) | 0,575 | 0,649 |
+
+  XGBoost bat nettement les deux premiers et fait jeu égal avec LightGBM (écart inférieur à la variation entre
+  découpes) ; il est conservé car il est déjà intégré et expliqué par SHAP.
+- La page Backtesting contient un encadré repliable « Pourquoi ces stratégies et ce modèle ? » qui résume ces choix.
+
 ### Relancer le service IA après un réentraînement
 Le modèle du backtest est chargé une seule fois, au premier appel après le démarrage du service.
 Après chaque réentraînement :
@@ -371,6 +393,9 @@ Après chaque réentraînement :
 | Validation corrigée (20 variables) | 23,2 % | 0,80 | 18 | 19 840 |
 | Achat-conservation (référence) | 84,9 % | 1,46 | 1 | 498 |
 
+Le tableau ci-dessus date de l'ancien modèle à 20 variables. Avec le modèle actuel (28 variables, mêmes réglages, relevé dans la page Backtesting) :
+rendement 5,5 %, Sharpe 0,25, 21 trades, contre 84,9 % pour l'achat-conservation.
+
 Métriques en validation croisée (28 variables) : AUC macro 0,649, AUC directionnelle 0,576,
 précision directionnelle 0,577. Le signal directionnel est faible mais stable ; l'AUC macro est surtout
 portée par la détection de volatilité (classe Neutre).
@@ -378,7 +403,7 @@ portée par la détection de volatilité (classe Neutre).
 ### Limites connues
 - Le Signal IA fait moins bien que l'achat-conservation sur la période testée ; relever le seuil de 0,5 à 0,6
   réduit les frais mais dégrade le résultat (6 trades, échantillon trop petit pour conclure).
-- `/predict` et `/analyze` ne calculent que 11 des 28 variables à partir des champs envoyés par le client ;
-  les autres valent 0 (écart antérieur à ces changements).
+- `/api/ai/analyze` ne calcule encore que 11 des 28 variables à partir des champs envoyés par le client ;
+  les autres valent 0 (`/api/ai/predict` est corrigé, voir ci-dessus).
 - Stress testing et actuariat reposent sur des données synthétiques et des profils bancaires illustratifs.
 - Le bas de page affiche « WS Live: STOMP Connected » en dur ; les WebSockets STOMP ne sont pas implémentés ; LIME et LSTM ne sont utilisés que dans le stress macro.
